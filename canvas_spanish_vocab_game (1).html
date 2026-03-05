@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Spanish Vocabulary Game - 6th Grade</title>
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+body{font-family:Arial, sans-serif;background:#eef3ff;margin:0;padding:20px}
+h1{text-align:center;color:#2a3eb1}
+#scoreBoard{font-size:20px;font-weight:bold;margin-bottom:10px;text-align:center}
+.container{display:flex;flex-wrap:wrap;justify-content:space-between;max-width:1200px;margin:auto}
+.column{flex:1;min-width:300px;margin:10px}
+.word{background:white;border:3px dashed #ccc;border-radius:12px;padding:10px;margin:10px 0;text-align:center;font-weight:bold;font-size:18px;min-height:60px}
+#images{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:10px}
+.card{background:white;border-radius:12px;padding:10px;text-align:center;box-shadow:0 3px 6px rgba(0,0,0,0.1)}
+img, .emoji{width:60px;height:60px;cursor:grab;font-size:40px;display:flex;justify-content:center;align-items:center}
+.correct{background:#b8f5c0;border-color:#2ecc71}
+#leaderboard{margin-top:20px;background:#fff;padding:10px;border-radius:10px;box-shadow:0 3px 6px rgba(0,0,0,0.1)}
+#loginBtn{display:block;margin:10px auto;padding:10px 20px;font-size:18px;background:#4285F4;color:white;border:none;border-radius:8px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<h1>Spanish Vocabulary Game - 6th Grade</h1>
+<button id="loginBtn">Sign in with Google</button>
+<div id="scoreBoard">Score: 0 / 26 | Time: 0:00</div>
+<div class="container">
+<div class="column" id="words"></div>
+<div class="column" id="images"></div>
+</div>
+<div id="leaderboard"><h2>Leaderboard</h2><ul id="leaderboardList"></ul></div>
+
+<audio id="correctSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_115b9b0b1c.mp3?filename=success-1-6297.mp3"></audio>
+<audio id="wrongSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_4c2c6b6d4b.mp3?filename=error-2-126514.mp3"></audio>
+
+<script>
+// Firebase config
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT.firebaseio.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.database();
+
+// Vocabulary Data
+const vocab=[
+{word:'el almuerzo',match:'lunch',emoji:'🍔'},
+{word:'el arte',match:'art',emoji:'🎨'},
+{word:'la ciencia',match:'science',emoji:'🔬'},
+{word:'los estudios sociales',match:'social',emoji:'🌎'},
+{word:'la educación física',match:'pe',emoji:'⚽'},
+{word:'el español',match:'spanish',emoji:'🇪🇸'},
+{word:'el inglés',match:'english',emoji:'🇬🇧'},
+{word:'las matemáticas',match:'math',emoji:'➗'},
+{word:'la tecnologia',match:'technology',emoji:'💻'},
+{word:'el horario',match:'schedule',emoji:'📅'},
+{word:'el receso',match:'recess',emoji:'🛝'},
+{word:'el francés',match:'french',emoji:'🇫🇷'},
+{word:'el latín',match:'latin',emoji:'🏛️'},
+{word:'el coro',match:'choir',emoji:'🎤'},
+{word:'la banda',match:'band',emoji:'🥁'},
+{word:'la orquesta',match:'orchestra',emoji:'🎻'},
+{word:'aburrido',match:'boring',emoji:'🥱'},
+{word:'difícil',match:'difficult',emoji:'😖'},
+{word:'fácil',match:'easy',emoji:'👍'},
+{word:'divertido',match:'fun',emoji:'😄'},
+{word:'interesante',match:'interesting',emoji:'🤔'},
+{word:'primero',match:'first',emoji:'1️⃣'},
+{word:'segundo',match:'second',emoji:'2️⃣'},
+{word:'tercero',match:'third',emoji:'3️⃣'},
+{word:'cuarto',match:'fourth',emoji:'4️⃣'},
+{word:'quinto',match:'fifth',emoji:'5️⃣'}
+];
+
+let dragged;
+let score=0;
+let timer;
+let seconds=0;
+let currentUser=null;
+const correctSound=document.getElementById('correctSound');
+const wrongSound=document.getElementById('wrongSound');
+
+function shuffle(array){for(let i=array.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[array[i],array[j]]=[array[j],array[i]]}}
+
+function startTimer(){
+  timer=setInterval(()=>{
+    seconds++;
+    const min=Math.floor(seconds/60);
+    const sec=seconds%60;
+    document.getElementById('scoreBoard').innerText=`Score: ${score} / 26 | Time: ${min}:${sec.toString().padStart(2,'0')}`;
+  },1000);
+}
+
+function displayGame(){
+  const wordsCol=document.getElementById('words');
+  const imagesCol=document.getElementById('images');
+  wordsCol.innerHTML=''; imagesCol.innerHTML='';
+  shuffle(vocab);
+  vocab.forEach(item=>{
+    const w=document.createElement('div'); w.className='word'; w.dataset.match=item.match; w.innerText=item.word;
+    w.addEventListener('dragover',e=>e.preventDefault());
+    w.addEventListener('drop',e=>{
+      e.preventDefault();
+      if(dragged.dataset.match===w.dataset.match){
+        w.classList.add('correct');
+        w.appendChild(dragged);
+        correctSound.play();
+        score++;
+        updateScore();
+        if(score===26){
+          clearInterval(timer);
+          alert('🎉 ¡Excelente! You matched all the vocabulary!');
+        }
+      } else { wrongSound.play(); }
+    });
+    wordsCol.appendChild(w);
+    const c=document.createElement('div'); c.className='card';
+    const e=document.createElement('div'); e.className='emoji'; e.draggable=true; e.dataset.match=item.match; e.innerText=item.emoji;
+    e.addEventListener('dragstart',ev=>{dragged=ev.target});
+    c.appendChild(e); imagesCol.appendChild(c);
+  });
+}
+
+function updateScore(){
+  const timeElapsed=seconds;
+  if(currentUser){
+    db.ref('scores/'+currentUser.uid).set({name:currentUser.displayName,email:currentUser.email,score:score,time:timeElapsed,completed:score===26});
+    updateLeaderboard();
+  }
+}
+
+function updateLeaderboard(){
+  db.ref('scores').orderByChild('score').limitToLast(20).once('value',snap=>{
+    const list=document.getElementById('leaderboardList'); list.innerHTML='';
+    const arr=[];
+    snap.forEach(s=>arr.push(s.val()));
+    arr.sort((a,b)=>b.score-a.score || a.time-b.time);
+    arr.forEach(u=>{
+      const li=document.createElement('li'); li.innerText=`${u.name} — ${u.score}/26 — ${Math.floor(u.time/60)}:${(u.time%60).toString().padStart(2,'0')}`; list.appendChild(li);
+    });
+  });
+}
+
+document.getElementById('loginBtn').addEventListener('click',()=>{
+  const provider=new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).then(result=>{
+    currentUser=result.user;
+    document.getElementById('loginBtn').style.display='none';
+    displayGame();
+    startTimer();
+    updateLeaderboard();
+  });
+});
+</script>
+</body>
+</html>
